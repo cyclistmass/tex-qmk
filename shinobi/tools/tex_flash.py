@@ -204,10 +204,13 @@ def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     img = read_file(args.image)
     key = tex_key.load(args.key)
-    sp, reset = bu.check_image(img)
+    sp, reset = bu.check_image(img, boards=tuple(bu.BOARD_RECORDS))
+    board = bu.board_of(img)
+    probe.select(board)
     _, enc = bu.device_image(img, key)
     print(f"{args.image}: {len(img)} bytes, SP {sp:#x}, reset {reset:#x}, sha256 {bu.sha(img)[:12]}, sum {word_sum(enc):08x}")
-    saved = os.path.join(os.path.dirname(os.path.abspath(args.key or args.image)), "tex_version_block.bin")
+    vb_name = "tex_version_block.bin" if board == "shinobi" else f"tex_version_block_{board}.bin"
+    saved = os.path.join(os.path.dirname(os.path.abspath(args.key or args.image)), vb_name)
 
     if args.dry_run:
         rows = read_transcript(args.dry_run)
@@ -218,14 +221,14 @@ def main(argv=None):
         print(t("in_app"))
         probe.send(probe.APP, [0x11, 0x00], False)
         if probe.wait_for(probe.IAP, 20) is None:
-            sys.exit(t("iap_timeout", s=20))
+            sys.exit(t("iap_timeout", s=20, id=f"{probe.IAP:04X}"))
     if probe.IAP not in probe.modes():
         sys.exit(t("no_keyboard", modes=probe.describe(probe.modes())))
 
     iap = Iap()
     try:
         info = iap.xfer([0x12, 0x00])
-        if info[12:16] != bytes.fromhex("d9040714"):
+        if info[12:16] != bytes.fromhex(probe.INFO_ID):
             sys.exit(f"unexpected IAP info {info[:32].hex(' ')}")
         vb = read_version_block(iap)
         if valid_version_block(vb):
@@ -257,10 +260,10 @@ def main(argv=None):
             print(f"  {time.monotonic() - start:5.1f} s  {probe.describe(now)}")
             seen = now
         if probe.APP in now and probe.vendor_path(probe.APP):
-            print(t("app_up"))
+            print(t("app_up", id=f"{probe.APP:04X}"))
             return 0
         time.sleep(0.2)
-    print(t("app_not_up"))
+    print(t("app_not_up", id=f"{probe.APP:04X}"))
     return 0
 
 

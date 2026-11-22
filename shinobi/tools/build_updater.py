@@ -32,6 +32,9 @@ SLOT = 28076  # the stock image's size, which the IAP takes
 # Stock's record at flash 0x3BF8 (see ld/HT32F52352_TEX_SHINOBI.ld): without it the IAP answers the
 # checksum query with 0 and every flash fails.
 RECORD_AT, RECORD = 0x3BF8 - APP_BASE, bytes.fromhex("005104040100003404000200")
+# The TEX Shura (04D9:0532) keeps the same record with its own first byte, as its IAP reports (12 00 bytes
+# 16-19). The record tells the boards apart, so an image is only ever flashed to the board it was built for.
+BOARD_RECORDS = {"shinobi": RECORD, "shura": bytes.fromhex("c05104040100003404000200")}
 
 T = [((((v - 7) & 0xFF) << 4) + (v >> 4)) & 0xFF for v in range(256)]
 INV = [0] * 256
@@ -83,8 +86,15 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def check_image(img, size=SLOT):
-    """Exit unless img fits the slot, starts with a plausible vector table at APP_BASE and keeps the record."""
+def board_of(img):
+    """The board whose record img carries at 0x3BF8, or None."""
+    rec = img[RECORD_AT:RECORD_AT + len(RECORD)]
+    return next((b for b, r in BOARD_RECORDS.items() if r == rec), None)
+
+
+def check_image(img, size=SLOT, boards=("shinobi",)):
+    """Exit unless img fits the slot, starts with a plausible vector table at APP_BASE and keeps the record of
+    one of boards."""
     if not 0 < len(img) <= size:
         sys.exit(t("image_size", n=len(img), max=size))
     sp, reset = struct.unpack_from("<II", img, 0)
@@ -92,7 +102,7 @@ def check_image(img, size=SLOT):
         sys.exit(t("image_sp", sp=f"{sp:#x}"))
     if not (reset & 1 and APP_BASE <= reset < APP_BASE + len(img)):
         sys.exit(t("image_reset", reset=f"{reset:#x}", base=f"{APP_BASE:#x}"))
-    if img[RECORD_AT:RECORD_AT + len(RECORD)] != RECORD:
+    if board_of(img) not in boards:
         sys.exit(t("image_record", at=f"{APP_BASE + RECORD_AT:#x}"))
     return sp, reset
 
