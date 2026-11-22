@@ -5,6 +5,7 @@
 #include "quantum.h"
 #include "shinobi.h"
 #include "version.h"
+#include "connection.h"
 
 // B12 WAKEUP: high on USB power (D201) or when the BLE board raises TO_MCU
 // (D202; the module firmware never does). Low = running on battery.
@@ -296,7 +297,10 @@ void power_task(void) {
     if (idle) power_sleep();
 }
 
-#define TYPE_SETTLE_MS 20 // per event; Fn+B types in about 4 s
+// Pause after each typed press or release. Bluetooth needs 20 ms per event (Fn+B then types in about 4 s); USB
+// reports are queued for the host's 1 ms polling, so 2 ms is plenty there.
+#define TYPE_SETTLE_BLE_MS 20
+#define TYPE_SETTLE_USB_MS 2
 
 // Each press and release goes out on its own (ble_flush_keys).
 static void type_event(uint8_t code, bool pressed) {
@@ -305,7 +309,7 @@ static void type_event(uint8_t code, bool pressed) {
     } else {
         unregister_code(code);
     }
-    ble_flush_keys(TYPE_SETTLE_MS);
+    ble_flush_keys(connection_get_host() == CONNECTION_HOST_BLUETOOTH ? TYPE_SETTLE_BLE_MS : TYPE_SETTLE_USB_MS);
 }
 
 // Text and macros are typed with the modifiers cleared, so a held Shift or Ctrl changes nothing, and the held ones
