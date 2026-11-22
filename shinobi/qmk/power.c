@@ -297,8 +297,10 @@ void power_task(void) {
     if (idle) power_sleep();
 }
 
-// Pause after each typed press or release. Bluetooth needs 20 ms per event (Fn+B then types in about 4 s); USB
-// reports are queued for the host's 1 ms polling, so 2 ms is plenty there.
+// Pause after each typed press or release. Bluetooth needs 20 ms per event once the module has taken the key
+// (Fn+B then types in about 4 s). USB reports are queued for the host's 1 ms polling, so 2 ms is plenty there,
+// and USB must not wait on the Bluetooth link at all: with no module fitted, or one not answering, its status
+// frames are never acknowledged and ble_flush_keys would hold every event for its 250 ms limit.
 #define TYPE_SETTLE_BLE_MS 20
 #define TYPE_SETTLE_USB_MS 2
 
@@ -309,7 +311,11 @@ static void type_event(uint8_t code, bool pressed) {
     } else {
         unregister_code(code);
     }
-    ble_flush_keys(connection_get_host() == CONNECTION_HOST_BLUETOOTH ? TYPE_SETTLE_BLE_MS : TYPE_SETTLE_USB_MS);
+    if (connection_get_host() == CONNECTION_HOST_BLUETOOTH) {
+        ble_flush_keys(TYPE_SETTLE_BLE_MS);
+    } else {
+        wait_ms(TYPE_SETTLE_USB_MS);
+    }
 }
 
 // Text and macros are typed with the modifiers cleared, so a held Shift or Ctrl changes nothing, and the held ones
