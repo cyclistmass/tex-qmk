@@ -1,6 +1,6 @@
 # TEX Shinobi BLE5 with QMK: owner's manual
 
-For the QMK firmware v1.0 to v1.4 from this repository. To install it, see [README.md](README.md#installing).
+For the QMK firmware v1.0 to v1.5 from this repository. To install it, see [README.md](README.md#installing).
 
 ## At a glance
 
@@ -182,7 +182,7 @@ them back to the defaults; set them again afterwards.
   you. From v1.1 it also makes sequence macros (a key types a short phrase or a run of keys, 95 bytes in total, 96 in v1.1)
   and mouse movement keys. Macros are typed for the keyboard layout you choose for the computer (US, UK, German,
   French, Spanish, Nordic or Japanese); Fn+B's answers stay US. ([How the editor works](editor/README.md).)
-* **No VIA/Vial live remapping.** TEX's bootloader takes images up to 28,076 bytes; v1.0 is 28,072, v1.1 27,728, v1.2 28,048, v1.3 28,048 and v1.4 28,068. The keymap
+* **No VIA/Vial live remapping.** TEX's bootloader takes images up to 28,076 bytes; v1.0 is 28,072, v1.1 27,728, v1.2 28,048, v1.3 28,048, v1.4 28,068 and v1.5 28,068. The keymap
   editor changes the keymap in the image, so a change takes a flash.
 * **ISO and JIS boards are untested.** The extra keys are in the keymap.
 * **No Bluetooth firmware updates.** Updates go over USB through TEX's bootloader.

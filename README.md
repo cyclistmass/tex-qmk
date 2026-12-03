@@ -7,7 +7,7 @@ TEX's bootloader is never touched, so the stock firmware can always be flashed b
 
 ## Download for the TEX Shinobi BLE5
 
-Download the [firmware: `tex_shinobi_v1.4.bin`](https://github.com/cyclistmass/tex-qmk/releases/download/shinobi-v1.4/tex_shinobi_v1.4.bin) and one installer:
+Download the [firmware: `tex_shinobi_v1.5.bin`](https://github.com/cyclistmass/tex-qmk/releases/download/shinobi-v1.5/tex_shinobi_v1.5.bin) and one installer:
 
 | Your computer | Download installer |
 |---|---|
@@ -17,8 +17,9 @@ Download the [firmware: `tex_shinobi_v1.4.bin`](https://github.com/cyclistmass/t
 
 **Not yet tested with a keyboard on a Mac:** it builds and starts on Apple's Intel and Apple-silicon machines, finds no keyboard there, and stops as it should. Please report what happens on yours.
 
-**New in v1.4:** switching between your three Bluetooth computers works like the stock firmware, Fn+M switches
-the Mac layout, and flashing keeps your settings. [Release notes](shinobi/RELEASE_NOTES_v1.4.md).
+**New in v1.5:** built on QMK's fix for a USB buffer overrun in the keyboard's chip driver; nothing else changes.
+[Release notes](shinobi/RELEASE_NOTES_v1.5.md). v1.4 made switching between your three Bluetooth computers work like
+the stock firmware, added Fn+M for the Mac layout, and made flashing keep your settings.
 
 ## Install in three steps
 
@@ -35,7 +36,7 @@ Each folder has its own README with what works, how to install it, and how to go
 
 | Keyboard | Folder | Status |
 |---|---|---|
-| TEX Shinobi BLE5 | [`shinobi/`](shinobi/) ([manual](shinobi/MANUAL.md), [keymap editor](https://cyclistmass.github.io/tex-qmk/shinobi/editor/)) | v1.4: USB, Bluetooth with three hosts, TrackPoint, battery sleep, keymap editor |
+| TEX Shinobi BLE5 | [`shinobi/`](shinobi/) ([manual](shinobi/MANUAL.md), [keymap editor](https://cyclistmass.github.io/tex-qmk/shinobi/editor/)) | v1.5: USB, Bluetooth with three hosts, TrackPoint, battery sleep, keymap editor |
 
 Downloads are on the [Releases](https://github.com/cyclistmass/tex-qmk/releases) page. The documentation is also
 published as a website at <https://cyclistmass.github.io/tex-qmk/>, rebuilt from this repository on every push.

@@ -1,7 +1,7 @@
 # Keymap editor
 
 A static web page that remaps the Shinobi's keys without a compiler. It writes your keymap into a released image,
-`tex_shinobi_v1.0.bin`, `tex_shinobi_v1.1.bin`, `tex_shinobi_v1.2.bin`, `tex_shinobi_v1.3.bin` or `tex_shinobi_v1.4.bin`, and only into the
+`tex_shinobi_v1.0.bin`, `tex_shinobi_v1.1.bin`, `tex_shinobi_v1.2.bin`, `tex_shinobi_v1.3.bin`, `tex_shinobi_v1.4.bin` or `tex_shinobi_v1.5.bin`, and only into the
 960 keymap bytes at 0x3800 and, from v1.1, the macro table at 0x37A0 (96 bytes in v1.1; from v1.2 95, then a byte that makes Fn+B say
 `cust`). It also exports the same keymap as `keymap.c` for people who build the firmware
 themselves. Why it works this way is in [DESIGN.md](DESIGN.md).
@@ -47,14 +47,16 @@ Known limits:
 * `i18n.js`: the page's strings, one table per language; `test/i18n.cjs` checks every table has every string with
   the same placeholders.
 * `shinobi_data.js`: generated facts (layout, keycode values, and per release the default keymap, board keycodes,
-  macro table, SHA-256 and build date). Regenerate it from the pinned QMK tree and every release image, oldest
+  macro table, SHA-256 and build date). Regenerate it from a QMK clone (it reads each release's pinned commit with git) and every release image, oldest
   first:
 
       python -I ../tools/gen_editor_data.py <qmk_firmware dir> \
           shinobi-v1.0 tex_shinobi_v1.0.bin 2026-11-04-12:22:53 \
           shinobi-v1.1 tex_shinobi_v1.1.bin 2026-11-13-10:05:42 \
           shinobi-v1.2 tex_shinobi_v1.2.bin 2026-11-13-14:00:00 \
-          shinobi-v1.3 tex_shinobi_v1.3.bin 2026-11-17-17:05:00 \n          shinobi-v1.4 tex_shinobi_v1.4.bin 2026-11-23-15:10:00
+          shinobi-v1.3 tex_shinobi_v1.3.bin 2026-11-17-17:05:00 \
+          shinobi-v1.4 tex_shinobi_v1.4.bin 2026-11-23-15:10:00 \
+          shinobi-v1.5 tex_shinobi_v1.5.bin 2026-12-03-17:41:00
 
   Each release's sources are read at its git tag; one with no tag yet is read from the working tree. The date is
   the release's build date, which Fn+B prints and which a rebuild needs to match the image. A release that isn't
@@ -78,7 +80,7 @@ the QMK CLI and the ARM toolchain (in WSL on Windows). It:
 image and unpacks the tag's sources, or, for a release not tagged yet, builds this checkout and requires the SHA-256
 in `shinobi_data.js`. It then checks that `shinobi_data.js` regenerates identically and runs `byte_identity.sh` for
 each release in its own sources. Firmware changes after a release don't affect that release's check; changes before
-v1.4 is tagged must come with a rebuilt image and regenerated data.
+v1.5 is tagged must come with a rebuilt image and regenerated data.
 
 `test/qmk_fixed_date.sh` and `test/build_wsl.sh` are its helpers: QMK stamps the build date into the image, so the
 test pins it.

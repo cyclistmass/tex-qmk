@@ -8,8 +8,10 @@ One entry per release the editor accepts, oldest first. A release's sources are 
 that has no tag yet (being prepared) is read from the working tree. FILE defaults to shinobi/editor/shinobi_data.js.
 
 Reads, without interpreting key meanings (editor/editor_core.js owns that):
-  * <qmk_firmware>/quantum/keycodes.h and quantum_keycodes.h at the pinned commit: keycode names and values, the
-    modifier masks and the MO()/TG() bases. Every release must pin the same QMK commit;
+  * <qmk_firmware>/quantum/keycodes.h and quantum_keycodes.h at each release's pinned QMK commit (read with git, so
+    the tree may be checked out anywhere): keycode names and values, the modifier masks and the MO()/TG() bases.
+    Releases may pin different QMK commits, but these two headers must be byte-identical at all of them: the editor
+    shares one keycode table;
   * per release, qmk/shinobi.h: the board's own keycodes, numbered from QK_KB_0 in enum order;
   * qmk/keyboard.json: the LAYOUT's matrix positions, in argument order (the same in every release);
   * per release, qmk/keymaps/default/keymap.c: the layer names and the default keymap as tokens, and the rest of the
@@ -173,6 +175,17 @@ def parse_keymap_c(text, nkeys):
     return layers, default, template
 
 
+def qmk_header(qmk_dir, commit, name):
+    """quantum/<name> at a QMK commit, from the qmk_firmware clone (a partial clone fetches the blob)."""
+    out = subprocess.run(["git", "-C", qmk_dir, "show", f"{commit}:quantum/{name}"], capture_output=True)
+    if out.returncode:
+        subprocess.run(["git", "-C", qmk_dir, "fetch", "--quiet", "origin", commit], capture_output=True)
+        out = subprocess.run(["git", "-C", qmk_dir, "show", f"{commit}:quantum/{name}"], capture_output=True)
+    if out.returncode:
+        fail(f"QMK {commit}: no quantum/{name} in {qmk_dir}: {out.stderr.decode(errors='replace').strip()}")
+    return out.stdout.decode("utf-8")
+
+
 def release_reader(tag):
     """Reads a release's files under shinobi/: at its git tag, or from the working tree before it is tagged."""
     repo = os.path.dirname(SHINOBI)
@@ -217,14 +230,19 @@ def main():
     if len(args) < 4 or (len(args) - 1) % 3:
         fail(__doc__.strip().splitlines()[2])
     qmk_dir, rel_args = args[0], args[1:]
-    qread = lambda p: open(p, encoding="utf-8").read()
-    values = parse_keycodes_h(qread(os.path.join(qmk_dir, "quantum", "keycodes.h")))
-    funcs = parse_functions(qread(os.path.join(qmk_dir, "quantum", "quantum_keycodes.h")), values)
-    shared, releases = None, []
+    shared, releases, headers, values, funcs = None, [], None, None, None
     for i in range(0, len(rel_args), 3):
         tag, release_bin, build_date = rel_args[i:i + 3]
         read, source = release_reader(tag)
         commit = read("qmk_firmware.commit").strip()
+        these = tuple(qmk_header(qmk_dir, commit, h) for h in ("keycodes.h", "quantum_keycodes.h"))
+        if headers is None:
+            headers = these
+            values = parse_keycodes_h(headers[0])
+            funcs = parse_functions(headers[1], values)
+        elif these != headers:
+            fail(f"{tag}: QMK {commit[:9]}'s keycode headers differ from {releases[0]['tag']}'s; the editor shares one "
+                 "keycode table")
         custom = parse_custom(read("qmk/shinobi.h"), values)
         clash = sorted(set(custom) & set(values))
         if clash:
@@ -241,15 +259,16 @@ def main():
             keys.append({"matrix": [r, c], "x": x, "y": y, "w": w})
         if len(PHYS) != len(matrix):
             fail(f"{tag}: {len(PHYS)} physical positions for {len(matrix)} keys")
-        this = {"qmk_commit": commit, "keys": keys, "layers": [{"id": l, "name": LAYER_NAMES.get(l, l)} for l in layers]}
+        this = {"keys": keys, "layers": [{"id": l, "name": LAYER_NAMES.get(l, l)} for l in layers]}
         if shared is None:
             shared = this
         elif this != shared:
-            fail(f"{tag}: the QMK commit, layout or layers differ from {releases[0]['tag']}; the editor shares them")
+            fail(f"{tag}: the layout or layers differ from {releases[0]['tag']}; the editor shares them")
         img = open(release_bin, "rb").read()
         releases.append({
             "tag": tag,
             "file": os.path.basename(release_bin),
+            "qmk_commit": commit,
             "size": len(img),
             "sha256": hashlib.sha256(img).hexdigest(),
             "build_date": build_date,
@@ -264,7 +283,6 @@ def main():
               f"macros {releases[-1]['macros']}, mouse keys {releases[-1]['mouse_keys']}")
     data = {
         "generated_by": "shinobi/tools/gen_editor_data.py",
-        "qmk_commit": shared["qmk_commit"],
         "matrix": {"rows": MATRIX_ROWS, "cols": MATRIX_COLS},
         "layers": shared["layers"],
         "keys": shared["keys"],
