@@ -20,7 +20,7 @@ never touched: you can flash the stock firmware back at any time with TEX's own 
 `tex_shinobi_v1.5.bin` is 28,068 bytes, SHA-256 `b448a7d1ac9510f60b6ce1a6bb127be475aae55ccc4e4b32a64129b8327cb3d3`.
 The keymap editor knows the release by this hash, so the release must carry exactly this image.
 
-The installers are the same as v1.4's. Install as before, with the computer's Bluetooth off:
+The installers are v1.4's, the same files (their code is unchanged). Install as before, with the computer's Bluetooth off:
 [shinobi/README.md](https://github.com/cyclistmass/tex-qmk/blob/main/shinobi/README.md#installing). Flashing over
 v1.4 with `tex_flash` keeps your settings.
 
@@ -36,7 +36,7 @@ v1.4 with `tex_flash` keeps your settings.
 
 Fn+B's line now starts `v1.5`:
 
-    v1.5 dflt 2026-12-03-17:41:00 bt96% adc3558 usb z2m tp2 ud90 dip13 idl3s wk0ms bl400
+    v1.5 dflt 2026-12-03-17:41:00 bt95% adc3539 usb z15m tp2 ud90 dip13 idl2s wk0ms bl400
 
 ## Thanks
 
@@ -59,10 +59,20 @@ no delays; Fn+B's answers type as on a US layout.
 
 ## Tested
 
-On one keyboard (US ANSI, two NiMH AA cells), on 2026-12-03:
+On one keyboard (US ANSI, two NiMH AA cells), on 2026-12-03, with v1.4's `tex_flash.exe` (`e7fa1abd...`, the
+installer this release carries):
 
-* The same code, built by GitHub Actions as a test build (`e0171da6...`, differing from this release image only in
-  the version and build date), flashed over v1.4 with v1.4's `tex_flash.exe`: the checksum matched, the saved
-  settings were left in place, and the keyboard was back on USB 0.9 s later. Fn+B typed
-  `v1.4 dflt 2026-12-03-19:59:34 bt96% adc3558 usb z2m tp2 ud90 dip13 idl3s wk0ms bl400`. Caps Lock lit and cleared
-  over USB and over Bluetooth, and tapping the slot keys switched between the paired computers.
+* **Update:** the released v1.4 image (`5ef2537d...`) flashed back on, then this release image (`b448a7d1...`) over
+  it. The checksum matched, the saved settings were left in place, and the keyboard was back on USB 0.9 s later.
+  Fn+B typed `v1.5 dflt 2026-12-03-17:41:00 bt95% adc3539 usb z15m tp2 ud90 dip13 idl2s wk0ms bl400`: the
+  TrackPoint level, up/down speed and sleep time set on v1.4 survived. Caps Lock lit and cleared over USB.
+* **Fresh install:** this release image flashed with `--reset-settings`. Fn+B typed
+  `v1.5 dflt 2026-12-03-17:41:00 bt95% adc3538 usb z15m tp3 ud100 dip13 idl2s wk0ms bl400`, the defaults. Over
+  Bluetooth, Caps Lock lit and cleared, tapping the slot keys switched between the paired computers, and typing
+  worked.
+* The same code built by GitHub Actions as a test build (`e0171da6...`, differing from this image only in the
+  version and build date) passed the same Caps Lock and slot checks over USB and Bluetooth earlier the same day.
+* GitHub Actions rebuilt this image from the tagged sources and reproduced its SHA-256.
+
+Not tested: `tex_shinobi_v1.5_updater.exe` on a keyboard (it is built exactly as v1.4's was), and the Mac
+installers with a keyboard.
