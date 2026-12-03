@@ -29,7 +29,8 @@ PIECES = {
         ("func", "tp_ud_scale"),
     ],
     "power.c": [
-        ("line", r"^#define TYPE_SETTLE_MS\b"),
+        ("line", r"^#define TYPE_SETTLE_BLE_MS\b"),
+        ("line", r"^#define TYPE_SETTLE_USB_MS\b"),
         ("func", "type_event"),
         ("func", "type_begin"),
         ("func", "type_end"),

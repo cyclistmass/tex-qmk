@@ -82,7 +82,14 @@ static void unregister_code(uint8_t c) {
     }
     send_keyboard_report();
 }
-static void ble_flush_keys(uint16_t ms) { (void)ms; }
+// type_event paces each event: over Bluetooth by waiting for the module (ble_flush_keys), over USB by a short
+// wait_ms only, never on the Bluetooth link. The tests count both.
+typedef enum { CONNECTION_HOST_NONE, CONNECTION_HOST_USB, CONNECTION_HOST_BLUETOOTH } connection_host_t;
+static connection_host_t host = CONNECTION_HOST_USB;
+static int               n_ble_flush, n_wait;
+static connection_host_t connection_get_host(void) { return host; }
+static void              ble_flush_keys(uint16_t ms) { (void)ms; n_ble_flush++; }
+static void              wait_ms(uint16_t ms) { (void)ms; n_wait++; }
 
 static int     tp_buttons;
 static uint8_t tex_dip;
@@ -215,6 +222,15 @@ static void test_typing(void) {
         type_text("a:% 1");
         expect_keys("type_text", held[h], text, 5);
     }
+    // Pacing: one flush per event over Bluetooth; over USB only short waits, no flush.
+    for (int h = 0; h < 2; h++) {
+        host        = h ? CONNECTION_HOST_BLUETOOTH : CONNECTION_HOST_USB;
+        real_mods   = 0, n_reports = 0, n_ble_flush = 0, n_wait = 0;
+        type_text("ab");
+        CHECK(h ? n_ble_flush >= 4 && n_wait == 0 : n_ble_flush == 0 && n_wait >= 4, "type_text over %s: %d flushes, %d waits",
+              h ? "Bluetooth" : "USB", n_ble_flush, n_wait);
+    }
+    host = CONNECTION_HOST_USB;
     // No typed answer may press Enter (or keypad Enter): one typed into a chat would send it.
     for (int c = 1; c < 128; c++) {
         char s[2] = {(char)c, 0};
