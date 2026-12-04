@@ -37,9 +37,21 @@ Each folder has its own README with what works, how to install it, and how to go
 | Keyboard | Folder | Status |
 |---|---|---|
 | TEX Shinobi BLE5 | [`shinobi/`](shinobi/) ([manual](shinobi/MANUAL.md), [keymap editor](https://cyclistmass.github.io/tex-qmk/shinobi/editor/)) | v1.5: USB, Bluetooth with three hosts, TrackPoint, battery sleep, keymap editor |
+| TEX Shura | [trapexit's port](#tex-shura-trapexits-port) (not in this repository) | USB, TrackPoint, the BLE4 and BLE5 modules (BLE5 not yet tested on a keyboard); submitted to QMK |
 
 Downloads are on the [Releases](https://github.com/cyclistmass/tex-qmk/releases) page. The documentation is also
 published as a website at <https://cyclistmass.github.io/tex-qmk/>, rebuilt from this repository on every push.
+
+### TEX Shura: trapexit's port
+
+[trapexit](https://github.com/trapexit) ported this firmware to the TEX Shura and submitted it to QMK itself:
+[qmk/qmk_firmware#26592](https://github.com/qmk/qmk_firmware/pull/26592). QMK holds it as a draft until QMK's own
+wireless support is ready. Until then the source is on his
+[`tex-shura` branch](https://github.com/trapexit/qmk_firmware/tree/tex-shura), with keymaps and tests in
+[trapexit/qmk_userspace](https://github.com/trapexit/qmk_userspace). His [readme](https://github.com/trapexit/qmk_firmware/blob/tex-shura/keyboards/tex/shura/readme.md) covers building
+and flashing, and what has been tested: USB and the BLE4 module on his Shura; the BLE5 module not yet.
+He also wrote [tex-flash](https://github.com/trapexit/tex-flash), a flasher for Linux for both the Shura and the
+Shinobi. These are his projects, also GPL-2.0, and are not tested or supported here. Thank you, trapexit.
 
 ## Layout
 
