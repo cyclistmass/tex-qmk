@@ -63,3 +63,9 @@ jobs:
       - name: Keymap editor byte-identity check
         if: matrix.keymap == 'default'
         run: shinobi/editor/test/ci_check.sh "$RUNNER_TEMP/qmk_firmware" "$RUNNER_TEMP/editor_check"
+      # The Shura (trapexit's port with the Shinobi port's features): its images must build from this checkout with
+      # the SHA-256 the editor's shura_data.js names, the data must regenerate unchanged, and the editor's patched
+      # images must equal the builds of their keymap.c exports.
+      - name: Shura firmware and keymap editor check
+        if: matrix.keymap == 'default'
+        run: shura/tools/ci_check.sh "$RUNNER_TEMP/qmk_firmware" "$RUNNER_TEMP/shura_check"

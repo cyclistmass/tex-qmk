@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Write the keymap editor's data file, shinobi/editor/shinobi_data.js, from the sources it depends on.
 
-usage: python -I gen_editor_data.py [--out FILE] <qmk_firmware dir> (<release tag> <release image.bin> <QMK build date>)...
+usage: python -I gen_editor_data.py [--board shinobi|shura] [--out FILE] <qmk_firmware dir> (<release tag> <release image.bin> <QMK build date>)...
 
 One entry per release the editor accepts, oldest first. A release's sources are read at its git tag; a release
-that has no tag yet (being prepared) is read from the working tree. FILE defaults to shinobi/editor/shinobi_data.js.
+that has no tag yet (being prepared) is read from the working tree. FILE defaults to the board's data file in
+shinobi/editor: shinobi_data.js, or shura_data.js for the TEX Shura (trapexit's port, shura/qmk, see BOARDS).
 
 Reads, without interpreting key meanings (editor/editor_core.js owns that):
   * <qmk_firmware>/quantum/keycodes.h and quantum_keycodes.h at each release's pinned QMK commit (read with git, so
@@ -33,9 +34,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHINOBI = os.path.dirname(HERE)
+REPO = os.path.dirname(SHINOBI)
 APP_BASE = 0x3200
 KEYMAPS_ADDR = 0x3800  # ld/HT32F52352_TEX_SHINOBI.ld, flash0b
-MATRIX_ROWS, MATRIX_COLS = 8, 15
 
 # Physical layout by the default base-layer token: (x, y, width), in key units. Approximate.
 PHYS = {
@@ -70,6 +71,19 @@ PHYS = {
 }
 
 LAYER_NAMES = {"_BASE": "Base", "_MAC": "Mac (DIP 2/3)", "_FNCTL": "Fn-Ctrl swap (DIP 1/3)", "_FN": "Fn"}
+
+# Per board: its folder in this repository, where its board keycodes and key positions come from, its linker script,
+# and its data file. The Shinobi's keycodes are shinobi.h's enum and its key positions PHYS above. The Shura is
+# trapexit's port (shura/qmk, from trapexit/qmk_firmware tex-shura): its keycodes are keyboard.json's "keycodes",
+# numbered from QK_KB_0 in list order as QMK does, and keyboard.json's LAYOUT_all gives real key positions. Its
+# layers are numbered by shura_fn.h (Fn1-Fn3 = 1-3) and its 12-byte record sits at 0x3BF8 as on the Shinobi.
+BOARDS = {
+    "shinobi": {"dir": "shinobi", "ld": "HT32F52352_TEX_SHINOBI.ld", "layout": "LAYOUT", "matrix": (8, 15),
+                "global": "SHINOBI_DATA", "out": "shinobi_data.js"},
+    "shura": {"dir": "shura", "ld": "HT32F52352_TEX_SHURA.ld", "layout": "LAYOUT_all", "matrix": (8, 11),
+              "global": "SHURA_DATA", "out": "shura_data.js",
+              "layer_names": {"0": "Base", "SHURA_FN1_LAYER": "Fn1", "SHURA_FN2_LAYER": "Fn2", "SHURA_FN3_LAYER": "Fn3"}},
+}
 
 
 def fail(msg):
@@ -147,13 +161,18 @@ def split_args(s):
     return [re.sub(r"\s+", "", a) for a in args]
 
 
-def parse_keymap_c(text, nkeys):
+def parse_keymap_c(text, nkeys, layout="LAYOUT", layer_order=None):
+    """layer_order: the layer ids in index order, for a keymap with no enum layers (the Shura's are numbered in
+    shura_fn.h)."""
     m = re.search(r"enum layers \{([^}]*)\};", text)
-    if not m:
+    if m:
+        layers = [x.strip() for x in m.group(1).split(",") if x.strip()]
+    elif layer_order:
+        layers = list(layer_order)
+    else:
         fail("keymap.c: no enum layers")
-    layers = [x.strip() for x in m.group(1).split(",") if x.strip()]
     default, template, pos = {}, "", 0
-    for lm in re.finditer(r"\[(\w+)\] = LAYOUT\(", text):
+    for lm in re.finditer(r"\[(\w+)\]\s*=\s*" + layout + r"\(", text):
         name = lm.group(1)
         start = lm.end()
         depth, i = 1, start
@@ -186,9 +205,10 @@ def qmk_header(qmk_dir, commit, name):
     return out.stdout.decode("utf-8")
 
 
-def release_reader(tag):
-    """Reads a release's files under shinobi/: at its git tag, or from the working tree before it is tagged."""
-    repo = os.path.dirname(SHINOBI)
+def release_reader(tag, board_dir="shinobi"):
+    """Reads a release's files under the board's folder: at its git tag, or from the working tree before it is
+    tagged."""
+    repo = REPO
     r = subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}"],
                        capture_output=True, text=True)
     if r.returncode not in (0, 1):  # 1: no such tag; anything else: git itself failed
@@ -197,12 +217,43 @@ def release_reader(tag):
         commit = r.stdout.strip()
 
         def read(rel):
-            out = subprocess.run(["git", "-C", repo, "show", f"{commit}:shinobi/{rel}"], capture_output=True)
+            out = subprocess.run(["git", "-C", repo, "show", f"{commit}:{board_dir}/{rel}"], capture_output=True)
             if out.returncode:
-                fail(f"{tag}: no shinobi/{rel} at the tag")
+                fail(f"{tag}: no {board_dir}/{rel} at the tag")
             return out.stdout.decode("utf-8").replace("\r\n", "\n")
         return read, f"tag {tag}"
-    return (lambda rel: open(os.path.join(SHINOBI, *rel.split("/")), encoding="utf-8").read()), "working tree"
+    return (lambda rel: open(os.path.join(REPO, board_dir, *rel.split("/")), encoding="utf-8").read()), "working tree"
+
+
+def parse_json_keycodes(kb, values):
+    """keyboard.json's "keycodes": QMK numbers them from QK_KB_0 in list order."""
+    out = {}
+    for i, k in enumerate(kb.get("keycodes") or []):
+        name = k.get("key", "")
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", name):
+            fail(f"keyboard.json: unexpected keycode {name!r}")
+        out[name] = values["QK_KB_0"] + i
+    if not out:
+        fail("keyboard.json: no keycodes")
+    return out
+
+
+def parse_shura_layers(text):
+    """shura_fn.h's layer numbers: the layer ids in index order, the base layer 0 first."""
+    nums = {n: int(v) for n, v in re.findall(r"\b(SHURA_FN\d_LAYER)\s*=\s*(\d+)", text)}
+    order = ["0"] + sorted(nums, key=nums.get)
+    if [0] + sorted(nums.values()) != list(range(len(order))):
+        fail(f"shura_fn.h: layers {nums} are not numbered 1..n")
+    return order
+
+
+def parse_record(ld):
+    """The 12-byte record the linker script puts at 0x3BF8 (LONG(...) x 3, little-endian)."""
+    m = re.search(r"\.tex_app_record\s*:\s*\{\s*LONG\((0x[0-9A-Fa-f]+)\)\s*LONG\((0x[0-9A-Fa-f]+)\)\s*"
+                  r"LONG\((0x[0-9A-Fa-f]+)\)", ld)
+    if not m:
+        fail("the linker script has no .tex_app_record LONG(...) x 3")
+    return list(b"".join(int(x, 16).to_bytes(4, "little") for x in m.groups()))
 
 
 def parse_macro_table(ld):
@@ -224,7 +275,13 @@ def parse_macro_table(ld):
 
 def main():
     args = sys.argv[1:]
-    out = os.path.join(SHINOBI, "editor", "shinobi_data.js")
+    board = "shinobi"
+    if args[:1] == ["--board"]:
+        board, args = args[1], args[2:]
+        if board not in BOARDS:
+            fail(f"--board {board!r}: one of {', '.join(BOARDS)}")
+    B = BOARDS[board]
+    out = os.path.join(SHINOBI, "editor", B["out"])
     if args[:1] == ["--out"]:
         out, args = args[1], args[2:]
     if len(args) < 4 or (len(args) - 1) % 3:
@@ -233,7 +290,7 @@ def main():
     shared, releases, headers, values, funcs = None, [], None, None, None
     for i in range(0, len(rel_args), 3):
         tag, release_bin, build_date = rel_args[i:i + 3]
-        read, source = release_reader(tag)
+        read, source = release_reader(tag, B["dir"])
         commit = read("qmk_firmware.commit").strip()
         these = tuple(qmk_header(qmk_dir, commit, h) for h in ("keycodes.h", "quantum_keycodes.h"))
         if headers is None:
@@ -243,23 +300,37 @@ def main():
         elif these != headers:
             fail(f"{tag}: QMK {commit[:9]}'s keycode headers differ from {releases[0]['tag']}'s; the editor shares one "
                  "keycode table")
-        custom = parse_custom(read("qmk/shinobi.h"), values)
+        kb = json.loads(read("qmk/keyboard.json"))
+        layout = kb["layouts"][B["layout"]]["layout"]
+        matrix = [k["matrix"] for k in layout]
+        keymap_c = read("qmk/keymaps/default/keymap.c")
+        if board == "shinobi":
+            custom = parse_custom(read("qmk/shinobi.h"), values)
+            layers, default, template = parse_keymap_c(keymap_c, len(matrix))
+        else:
+            custom = parse_json_keycodes(kb, values)
+            layers, default, template = parse_keymap_c(keymap_c, len(matrix), B["layout"],
+                                                       parse_shura_layers(read("qmk/shura_fn.h")))
         clash = sorted(set(custom) & set(values))
         if clash:
-            fail(f"{tag}: shinobi.h keycodes shadow QMK names: {clash}")
-        kb = json.loads(read("qmk/keyboard.json"))
-        matrix = [k["matrix"] for k in kb["layouts"]["LAYOUT"]["layout"]]
-        layers, default, template = parse_keymap_c(read("qmk/keymaps/default/keymap.c"), len(matrix))
-        keys = []
-        for j, (r, c) in enumerate(matrix):
-            tok = default["_BASE"][j]
-            if tok not in PHYS:
-                fail(f"{tag}: no physical position for base key {tok}")
-            x, y, w = PHYS[tok]
-            keys.append({"matrix": [r, c], "x": x, "y": y, "w": w})
-        if len(PHYS) != len(matrix):
-            fail(f"{tag}: {len(PHYS)} physical positions for {len(matrix)} keys")
-        this = {"keys": keys, "layers": [{"id": l, "name": LAYER_NAMES.get(l, l)} for l in layers]}
+            fail(f"{tag}: board keycodes shadow QMK names: {clash}")
+        rows, cols = B["matrix"]
+        if any(not (0 <= r < rows and 0 <= c < cols) for r, c in matrix) or len({tuple(m) for m in matrix}) != len(matrix):
+            fail(f"{tag}: the layout's matrix positions are outside {rows}x{cols} or repeat")
+        if board == "shinobi":
+            keys = []
+            for j, (r, c) in enumerate(matrix):
+                tok = default["_BASE"][j]
+                if tok not in PHYS:
+                    fail(f"{tag}: no physical position for base key {tok}")
+                x, y, w = PHYS[tok]
+                keys.append({"matrix": [r, c], "x": x, "y": y, "w": w})
+            if len(PHYS) != len(matrix):
+                fail(f"{tag}: {len(PHYS)} physical positions for {len(matrix)} keys")
+        else:
+            keys = [{"matrix": k["matrix"], "x": k["x"], "y": k["y"], "w": k.get("w", 1)} for k in layout]
+        names = B.get("layer_names", LAYER_NAMES)
+        this = {"keys": keys, "layers": [{"id": l, "name": names.get(l, l)} for l in layers]}
         if shared is None:
             shared = this
         elif this != shared:
@@ -273,7 +344,7 @@ def main():
             "sha256": hashlib.sha256(img).hexdigest(),
             "build_date": build_date,
             "keymaps_offset": KEYMAPS_ADDR - APP_BASE,
-            "macros": parse_macro_table(read("qmk/ld/HT32F52352_TEX_SHINOBI.ld")),
+            "macros": parse_macro_table(read("qmk/ld/" + B["ld"])),
             "mouse_keys": "MS_UPLEFT" in custom,
             "custom_keycodes": custom,
             "default_layers": default,
@@ -281,18 +352,22 @@ def main():
         })
         print(f"{tag} ({source}): {len(keys)} keys, {len(layers)} layers, {len(custom)} board keycodes, "
               f"macros {releases[-1]['macros']}, mouse keys {releases[-1]['mouse_keys']}")
-    data = {
-        "generated_by": "shinobi/tools/gen_editor_data.py",
-        "matrix": {"rows": MATRIX_ROWS, "cols": MATRIX_COLS},
+    data = {"generated_by": "shinobi/tools/gen_editor_data.py"}
+    if board != "shinobi":  # the Shinobi's data file predates these fields; the editor defaults them to the Shinobi
+        data["board"] = board
+        data["record"] = parse_record(read("qmk/ld/" + B["ld"]))
+    rows, cols = B["matrix"]
+    data.update({
+        "matrix": {"rows": rows, "cols": cols},
         "layers": shared["layers"],
         "keys": shared["keys"],
         "keycodes": values,
         "functions": funcs,
         "releases": releases,
-    }
+    })
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("// Generated by shinobi/tools/gen_editor_data.py; do not edit.\n")
-        f.write("globalThis.SHINOBI_DATA = ")
+        f.write(f"globalThis.{B['global']} = ")
         json.dump(data, f, indent=None, separators=(",", ":"))
         f.write(";\n")
     print(f"{out}: {len(releases)} releases, {len(values)} QMK keycodes")

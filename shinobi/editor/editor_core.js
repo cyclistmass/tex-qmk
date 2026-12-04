@@ -7,7 +7,8 @@
 (function (root) {
     "use strict";
 
-    // Fixed by ld/HT32F52352_TEX_SHINOBI.ld: stock's record at 0x3BF8 (image base 0x3200).
+    // Fixed by ld/HT32F52352_TEX_SHINOBI.ld: stock's record at 0x3BF8 (image base 0x3200). Another board's data file
+    // (the Shura's) carries its own record in data.record.
     const RECORD_OFFSET = 0x3bf8 - 0x3200;
     const RECORD = [0x00, 0x51, 0x04, 0x04, 0x01, 0x00, 0x00, 0x34, 0x04, 0x00, 0x02, 0x00];
     const MOD_FUNCS = ["LCTL", "LSFT", "LALT", "LGUI"]; // bit order 0x100, 0x200, 0x400, 0x800
@@ -38,7 +39,9 @@
         ["tpud", "TP_UD_DOWN TP_UD_UP TP_UD_EVEN", "TP_UD_UP"],
         ["ble", "BLE_SLOT1 BLE_SLOT2 BLE_SLOT3 BLE_PAIR BLE_USB BAT_REPORT"],
         ["sleep", "SLEEP1 SLEEP2 SLEEP3 SLEEP4 SLEEP5 SLEEP6 SLEEP7 SLEEP8 SLEEP9"],
-        ["layers", "MO(_FN) TG(_FN) MO(_MAC) TG(_MAC) MO(_FNCTL) TG(_FNCTL)"],
+        ["layers", "MO(_FN) TG(_FN) MO(_MAC) TG(_MAC) MO(_FNCTL) TG(_FNCTL)"], // the Shinobi's; other boards: their own
+        ["shura", "SHURA_FN1 SHURA_FN2 SHURA_FN3 SHURA_MIDDLE", "SHURA_FN1"],
+        ["mac", "MAC_TOGGLE", "MAC_TOGGLE"],
         ["nothing", "KC_NO _______"],
     ];
 
@@ -57,12 +60,14 @@
         KC_INT4: "Henkan", KC_INT5: "Muhen", KC_LNG1: "Han/Eng", KC_LNG2: "Hanja", MS_BTN1: "Left click",
         MS_BTN2: "Right click", MS_BTN3: "Middle", BLE_SLOT1: "BT 1", BLE_SLOT2: "BT 2", BLE_SLOT3: "BT 3",
         BLE_PAIR: "BT pair", BLE_USB: "USB", BAT_REPORT: "Battery", KC_NO: "None", _______: "▽",
+        SHURA_FN1: "Fn1", SHURA_FN2: "Fn2", SHURA_FN3: "Fn3", SHURA_MIDDLE: "Mid/Fn1", MAC_TOGGLE: "Mac",
     };
     const MOUSE_ARROWS = { MS_UP: "↑", MS_DOWN: "↓", MS_LEFT: "←", MS_RGHT: "→", MS_UPLEFT: "↖", MS_UPRIGHT: "↗", MS_DOWNLEFT: "↙", MS_DOWNRIGHT: "↘" };
     // TrackPoint up/down speed against left/right; the same in every language, and no macro key names.
     const TP_UD = { TP_UD_DOWN: "TP ↕−", TP_UD_UP: "TP ↕+", TP_UD_EVEN: "TP ↕=" };
     // Keys with a title of their own ("title.<token>" in i18n.js).
-    const TITLED = new Set(["_______", "KC_NO", "BLE_PAIR", "BLE_USB", "BAT_REPORT", "KC_NUBS", "KC_NUHS", "TP_UD_DOWN", "TP_UD_UP", "TP_UD_EVEN"]);
+    const TITLED = new Set(["_______", "KC_NO", "BLE_PAIR", "BLE_USB", "BAT_REPORT", "KC_NUBS", "KC_NUHS", "TP_UD_DOWN", "TP_UD_UP", "TP_UD_EVEN",
+        "SHURA_FN1", "SHURA_FN2", "SHURA_FN3", "SHURA_MIDDLE", "MAC_TOGGLE"]);
     // Every user-visible string is in i18n.js. The English labels above double as macro key names ({Enter}, {Bksp}),
     // so those don't change with the page's language; i18n.js may rename a label for display only ("key.<token>").
     const I18N = root.ShinobiI18n || (typeof require === "function" ? require("./i18n.js") : null);
@@ -161,6 +166,9 @@
     function makeCore(data, tag, opts) {
         const { hostLayout = "us", lang = "en" } = opts || {};
         const t = I18N.translator(lang);
+        // The Shinobi's data file names no board.
+        const KEYBOARD = "tex/" + (data.board || "shinobi");
+        const BOARD_NAME = { shinobi: "Shinobi", shura: "Shura" }[data.board || "shinobi"] || data.board;
         const rel = tag ? data.releases.find((r) => r.tag === tag) : data.releases[data.releases.length - 1];
         if (!rel) throw new Error(t("err.release", { tag }));
         const L = LAYOUTS.get(hostLayout);
@@ -201,7 +209,10 @@
         }
 
         // A feature in capitals is a board keycode the release's shinobi.h must have (TP_UD_UP from v1.2).
-        const groups = CATALOG.filter(([, , f]) => !f || (/^[A-Z]/.test(f) ? Object.prototype.hasOwnProperty.call(custom, f) : rel[f]));
+        // The layer keys are the Shinobi's own in CATALOG; another board offers hold and toggle for each of its layers.
+        const catalogHere = data.board ? CATALOG.map((g) => (g[0] === "layers" ? ["layers", layerIds.slice(1).map((id) => `MO(${id}) TG(${id})`).join(" ")] : g)) : CATALOG;
+        const record = data.record || RECORD;
+        const groups = catalogHere.filter(([, , f]) => !f || (/^[A-Z]/.test(f) ? Object.prototype.hasOwnProperty.call(custom, f) : rel[f]));
         // Preferred name for each value: catalog names first, then the shortest KC_/MS_ alias.
         const names = new Map();
         for (const [, list] of CATALOG) for (const n of list.split(" ")) if (!/\(/.test(n)) { try { names.set(resolve(n), n); } catch (e) { /* not in this release */ } }
@@ -269,7 +280,8 @@
 
         function title(v) {
             const tok = tokenFor(v);
-            if (TITLED.has(tok)) return t("title." + tok);
+            // A board whose key does something else than the Shinobi's has its own title (title.<board>.<key>).
+            if (TITLED.has(tok)) return t(data.board && t.has(`title.${data.board}.${tok}`) ? `title.${data.board}.${tok}` : "title." + tok);
             if (macroIndex(v) >= 0) return t("title.macro", { n: macroIndex(v) });
             if (isMouseKey(v)) return t("title.mouse");
             const k = v >= 4 && v <= 0xff && L.keys.get(v);
@@ -471,7 +483,7 @@
                     problems.push(t("chk.custom", { off: "0x" + (flag + 0x3200).toString(16) }));
                 }
             }
-            if (image.length < RECORD_OFFSET + RECORD.length || RECORD.some((b, i) => image[RECORD_OFFSET + i] !== b)) {
+            if (image.length < RECORD_OFFSET + record.length || record.some((b, i) => image[RECORD_OFFSET + i] !== b)) {
                 problems.push(t("chk.record"));
             }
             return { ok: problems.length === 0, problems, sha256: digest };
@@ -525,7 +537,7 @@
                 const listing = (macros || []).map((t, i) => (t ? `//   MC_${i}: ${t.replace(/[\r\n]/g, " ")}\n` : "")).join("");
                 text += `\n// Sequence macros, played by MC_0-MC_${MACRO_SLOTS - 1}: HID usages, 0xE0-0xE7 held until the next key, 0 ends one.\n` +
                     `// Their text is typed for a ${I18N.translator("en")("layout." + L.id)} keyboard layout on the computer.\n` +
-                    `// The linker places them in the macro table (ld/HT32F52352_TEX_SHINOBI.ld) and zero-fills the rest.\n` +
+                    `// The linker places them in the macro table (ld/HT32F52352_TEX_${BOARD_NAME.toUpperCase()}.ld) and zero-fills the rest.\n` +
                     listing +
                     `const uint8_t tex_macro_data[] __attribute__((section(".tex_macros"), used)) = {\n${rowsOut.join("\n")}\n};\n`;
             }
@@ -537,7 +549,7 @@
         }
 
         function toJSON(layers, macros) {
-            const out = { keyboard: "tex/shinobi", format: 1, release: rel.tag, host_layout: L.id, layers: {} };
+            const out = { keyboard: KEYBOARD, format: 1, release: rel.tag, host_layout: L.id, layers: {} };
             for (const id of layerIds) out.layers[id] = layers[id].map(tokenFor);
             const list = (macros || []).slice();
             while (list.length && !list[list.length - 1]) list.pop();
@@ -547,7 +559,7 @@
 
         function fromJSON(text) {
             const j = JSON.parse(text);
-            if (j.keyboard !== "tex/shinobi" || j.format !== 1) throw new Error(t("err.notKeymap"));
+            if (j.keyboard !== KEYBOARD || j.format !== 1) throw new Error(t("err.notKeymap", { board: BOARD_NAME }));
             // The macros' text means keys only for the layout it was written for; files from before the setting are US.
             const hl = j.host_layout === undefined ? "us" : j.host_layout;
             if (!LAYOUTS.has(hl)) throw new Error(t("err.layoutUnknown", { id: JSON.stringify(hl) }));

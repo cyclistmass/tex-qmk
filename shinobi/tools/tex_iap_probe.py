@@ -39,8 +39,18 @@ import tex_i18n  # noqa: E402
 from tex_i18n import t  # noqa: E402
 
 VID = 0x04D9
+# Per board: app PID, IAP PID, and bytes 12-15 of the IAP's 12 00 reply.
+BOARDS = {"shinobi": (0x0407, 0x1407, "d9040714"), "shura": (0x0532, 0x1532, "d9043215")}
 APP, IAP, BLE = 0x0407, 0x1407, 0x2521
+INFO_ID = BOARDS["shinobi"][2]
 NAMES = {APP: "app (04D9:0407)", IAP: "IAP (04D9:1407)", BLE: "Bluetooth (04D9:2521)"}
+
+
+def select(board):
+    """Talk to the given board from here on; only its own USB IDs count as present."""
+    global APP, IAP, INFO_ID, NAMES
+    APP, IAP, INFO_ID = BOARDS[board]
+    NAMES = {APP: f"{board} app (04D9:{APP:04X})", IAP: f"{board} IAP (04D9:{IAP:04X})", BLE: NAMES[BLE]}
 VENDOR_PAGE = 0xFF00
 REFUSED = b"\xff\xaa"
 UPDATER_TITLE = "KB upgrade"  # window title of TEX's updater and of the updaters build_updater.py makes

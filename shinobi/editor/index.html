@@ -87,7 +87,10 @@ footer { margin-top: 18px; font-size: .85rem; }
 <main>
 <div class="top">
   <h1 data-i18n="ui.h1">TEX Shinobi keymap editor</h1>
-  <label class="lang"><span data-i18n="ui.language">Language:</span> <select id="lang"></select></label>
+  <span>
+    <label class="lang"><span data-i18n="ui.board">Keyboard:</span> <select id="board"><option value="shinobi">TEX Shinobi</option><option value="shura">TEX Shura</option></select></label>
+    <label class="lang"><span data-i18n="ui.language">Language:</span> <select id="lang"></select></label>
+  </span>
 </div>
 <p class="sub" data-i18n="ui.sub"></p>
 
@@ -172,19 +175,27 @@ footer { margin-top: 18px; font-size: .85rem; }
   <div id="outstatus" class="status info hidden"></div>
   <p class="muted" style="margin-top:12px" data-i18n="ui.flashP"></p>
   <pre id="flashcmd"></pre>
-  <p class="muted" data-i18n-html="ui.updaterP_html"></p>
+  <p class="muted" id="updaterP" data-i18n-html="ui.updaterP_html"></p>
   <p class="muted" data-i18n-html="ui.keymapcP_html"></p>
 </section>
 <footer id="machine" class="muted hidden"></footer>
 </main>
 
 <script src="shinobi_data.js"></script>
+<script src="shura_data.js"></script>
 <script src="i18n.js"></script>
 <script src="editor_core.js"></script>
 <script>
 (function () {
   "use strict";
-  const DATA = SHINOBI_DATA;
+  // The keyboard: ?kb=shura for the TEX Shura (trapexit's port), else the Shinobi.
+  const BOARD = new URLSearchParams(location.search).get("kb") === "shura" ? "shura" : "shinobi";
+  const DATA = BOARD === "shura" ? SHURA_DATA : SHINOBI_DATA;
+  const BOARD_NAME = { shinobi: "Shinobi", shura: "Shura" }[BOARD];
+  // What the static text fills in: the board's name and its folder in the repository.
+  const P = { board: BOARD_NAME, dir: BOARD };
+  const shortTag = (tag) => tag.replace(/^[a-z]+-/, "");
+  const macroRel = DATA.releases.find((r) => r.macros); // none yet on a board without the macro table
   const I18N = ShinobiI18n;
   const newest = DATA.releases[DATA.releases.length - 1];
   const $ = (id) => document.getElementById(id);
@@ -224,14 +235,16 @@ footer { margin-top: 18px; font-size: .85rem; }
   for (const id of ShinobiCore.layouts) $("hostlayout").appendChild(Object.assign(document.createElement("option"), { value: id }));
   function applyStatic() {
     document.documentElement.lang = tr.lang;
-    document.title = tr("ui.title");
-    for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = tr(el.dataset.i18n);
-    for (const el of document.querySelectorAll("[data-i18n-html]")) el.innerHTML = tr(el.dataset.i18nHtml); // our own strings
+    document.title = tr("ui.title", P);
+    for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = tr(el.dataset.i18n, P);
+    for (const el of document.querySelectorAll("[data-i18n-html]")) el.innerHTML = tr(el.dataset.i18nHtml, P); // our own strings
     for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = tr(el.dataset.i18nPlaceholder);
     $("lang").value = tr.lang;
     for (const o of $("hostlayout").options) o.textContent = tr("layout." + o.value);
     $("rellist").textContent = new Intl.ListFormat(tr.lang, { type: "conjunction" }).format(DATA.releases.map((r) => r.file));
-    $("relnew").textContent = DATA.releases.find((r) => r.macros).tag.replace(/^shinobi-/, "");
+    $("relnew").textContent = shortTag((macroRel || newest).tag);
+    $("board").value = BOARD;
+    $("updaterP").hidden = BOARD !== "shinobi"; // TEX's updater wrapping is the Shinobi's (AP_0407)
     const note = tr("ui.machine");
     $("machine").textContent = note;
     $("machine").classList.toggle("hidden", !note);
@@ -246,7 +259,7 @@ footer { margin-top: 18px; font-size: .85rem; }
     $("flashcmd").textContent = `python -I tex_flash.py ${outName}`;
     $("hostlayout").value = hostLayout;
     $("macrolayout").textContent = core.hostLayout.name;
-    const off = tr("ui.off", { new: newest.tag.replace(/^shinobi-/, ""), tag: rel.tag });
+    const off = macroRel ? tr("ui.off", { new: shortTag(newest.tag), tag: rel.tag }) : tr("ui.offNone");
     $("macrooff").textContent = off; $("mouseoff").textContent = off;
     $("macrooff").classList.toggle("hidden", !!rel.macros); $("macroon").classList.toggle("hidden", !rel.macros);
     $("mouseoff").classList.toggle("hidden", rel.mouse_keys); $("mouseon").classList.toggle("hidden", !rel.mouse_keys);
@@ -256,6 +269,11 @@ footer { margin-top: 18px; font-size: .85rem; }
     store("shinobi.hostLayout", id);
     useRelease(rel.tag);
   }
+  $("board").addEventListener("change", () => {
+    const u = new URL(location.href);
+    if ($("board").value === "shinobi") u.searchParams.delete("kb"); else u.searchParams.set("kb", $("board").value);
+    location.href = u.href;
+  });
   $("hostlayout").addEventListener("change", () => { setHostLayout($("hostlayout").value); render(); renderPicker(); renderMacros(); });
   $("lang").addEventListener("change", async () => {
     lang = $("lang").value;

@@ -32,6 +32,21 @@ SLOT = 28076  # the stock image's size, which the IAP takes
 # Stock's record at flash 0x3BF8 (see ld/HT32F52352_TEX_SHINOBI.ld): without it the IAP answers the
 # checksum query with 0 and every flash fails.
 RECORD_AT, RECORD = 0x3BF8 - APP_BASE, bytes.fromhex("005104040100003404000200")
+# The TEX Shura (04D9:0532) keeps the same record with its own first byte, as its IAP reports (12 00 bytes
+# 16-19). The record tells the boards apart, so an image is only ever flashed to the board it was built for.
+BOARD_RECORDS = {"shinobi": RECORD, "shura": bytes.fromhex("c05104040100003404000200")}
+# What the IAP takes per board. The Shinobi's slot is its stock image's size. The Shura's IAP takes images past its
+# stock size (27,964 bytes) up to the end of the application area at 0x1FC00, in whole 52-byte blocks: trapexit's
+# Shura port is 31,252 bytes and was flashed this way with his tex-flash (trapexit/tex-flash, image.py) [O, his].
+SHURA_STOCK, APP_END = 27964, 0x1FC00
+BOARD_MAX = {"shinobi": SLOT, "shura": APP_END - APP_BASE}
+
+
+def board_slot(board, n):
+    """The bytes the IAP is sent for an n-byte image of board: the stock slot, or n rounded up to 52-byte blocks."""
+    if board == "shinobi":
+        return SLOT
+    return max(SHURA_STOCK, -(-n // 52) * 52)
 
 T = [((((v - 7) & 0xFF) << 4) + (v >> 4)) & 0xFF for v in range(256)]
 INV = [0] * 256
@@ -83,22 +98,34 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def check_image(img, size=SLOT):
-    """Exit unless img fits the slot, starts with a plausible vector table at APP_BASE and keeps the record."""
-    if not 0 < len(img) <= size:
+def board_of(img):
+    """The board whose record img carries at 0x3BF8, or None."""
+    rec = img[RECORD_AT:RECORD_AT + len(RECORD)]
+    return next((b for b, r in BOARD_RECORDS.items() if r == rec), None)
+
+
+def check_image(img, size=None, boards=("shinobi",)):
+    """Exit unless img fits its board's slot (or size), starts with a plausible vector table at APP_BASE and keeps
+    the record of one of boards."""
+    board = board_of(img)
+    if size is None:
+        size = BOARD_MAX.get(board, SLOT)  # an image without a known record is held to the Shinobi's slot
+    if not 0 < len(img) <= size or (board and board_slot(board, len(img)) > BOARD_MAX[board]):
         sys.exit(t("image_size", n=len(img), max=size))
     sp, reset = struct.unpack_from("<II", img, 0)
     if not (RAM_BASE < sp <= RAM_END and sp % 4 == 0):
         sys.exit(t("image_sp", sp=f"{sp:#x}"))
     if not (reset & 1 and APP_BASE <= reset < APP_BASE + len(img)):
         sys.exit(t("image_reset", reset=f"{reset:#x}", base=f"{APP_BASE:#x}"))
-    if img[RECORD_AT:RECORD_AT + len(RECORD)] != RECORD:
+    if board not in boards:
         sys.exit(t("image_record", at=f"{APP_BASE + RECORD_AT:#x}"))
     return sp, reset
 
 
-def device_image(img, key, size=SLOT):
-    """The image as the IAP takes it: padded with 0xFF to the slot, XORed with the 52-byte key."""
+def device_image(img, key, size=None):
+    """The image as the IAP takes it: padded with 0xFF to its board's slot (or size), XORed with the 52-byte key."""
+    if size is None:
+        size = board_slot(board_of(img) or "shinobi", len(img))
     padded = img + b"\xff" * (size - len(img))
     return padded, bytes(b ^ key[i % 52] for i, b in enumerate(padded))
 
