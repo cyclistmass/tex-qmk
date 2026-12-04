@@ -204,6 +204,29 @@ def test_bad_images_are_refused_with_a_message():
     assert "0x3bf8" in raises_exit(bu.check_image, bytes(img))
 
 
+def shura_image(size):
+    img = bytearray(good_image(size))
+    img[bu.RECORD_AT:bu.RECORD_AT + 12] = bu.BOARD_RECORDS["shura"]
+    return bytes(img)
+
+
+def test_shura_images_are_sized_by_their_board():
+    tex_i18n.set_language("en")
+    # A Shura image past the Shinobi's slot (trapexit's port is 31,252 bytes) is accepted and sent in 52-byte blocks.
+    img = shura_image(31252)
+    bu.check_image(img, boards=tuple(bu.BOARD_RECORDS))
+    padded, enc = bu.device_image(img, b"\x00" * 52)
+    assert len(padded) == 31252 + (-31252 % 52) and padded[31252:] == b"\xff" * (len(padded) - 31252)
+    # A small one still goes as the Shura's stock-sized slot, and a Shinobi image as the Shinobi's.
+    assert len(bu.device_image(shura_image(0xC00), b"\x00" * 52)[0]) == bu.SHURA_STOCK
+    assert len(bu.device_image(good_image(), b"\x00" * 52)[0]) == bu.SLOT
+    # Nothing past the application area, and a Shinobi image is still held to 28,076 bytes.
+    assert "bytes" in raises_exit(bu.check_image, shura_image(bu.BOARD_MAX["shura"] + 1), None, tuple(bu.BOARD_RECORDS))
+    assert "28076" in raises_exit(bu.check_image, good_image(bu.SLOT + 1), None, tuple(bu.BOARD_RECORDS))
+    # A Shura image is refused where only the Shinobi is allowed (build_updater wraps the Shinobi's updater).
+    assert "0x3bf8" in raises_exit(bu.check_image, img, 40000)
+
+
 def test_image_messages_in_every_language():
     for lang in tex_i18n.LANGS:
         tex_i18n.set_language(lang)
