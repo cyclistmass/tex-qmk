@@ -37,10 +37,18 @@ Each folder has its own README with what works, how to install it, and how to go
 | Keyboard | Folder | Status |
 |---|---|---|
 | TEX Shinobi BLE5 | [`shinobi/`](shinobi/) ([manual](shinobi/MANUAL.md), [keymap editor](https://cyclistmass.github.io/tex-qmk/shinobi/editor/)) | v1.5: USB, Bluetooth with three hosts, TrackPoint, battery sleep, keymap editor |
-| TEX Shura | [trapexit's port](#tex-shura-trapexits-port) (not in this repository) | USB, TrackPoint, the BLE4 and BLE5 modules (BLE5 not yet tested on a keyboard); submitted to QMK |
+| TEX Shura | [`shura/`](shura/) ([keymap editor](https://cyclistmass.github.io/tex-qmk/shinobi/editor/?kb=shura)), from [trapexit's port](#tex-shura-trapexits-port) | v1.0 test build, not yet tested on a Shura: trapexit's port with the Shinobi port's Fn keys, saved settings and macros ([release notes](shura/RELEASE_NOTES_v1.0.md)) |
 
 Downloads are on the [Releases](https://github.com/cyclistmass/tex-qmk/releases) page. The documentation is also
 published as a website at <https://cyclistmass.github.io/tex-qmk/>, rebuilt from this repository on every push.
+
+### TEX Shura: test build
+
+[Shura v1.0](https://github.com/cyclistmass/tex-qmk/releases/tag/shura-v1.0) is trapexit's port below with the
+Shinobi port's features added: the Fn2 settings layer on Fn1+Space, the Fn1+M Mac swap, the Fn1+B status line, saved
+TrackPoint and sleep settings, and the keymap editor. It is a **test build that has not yet been flashed onto a Shura**;
+only USB can be tested here, so the Bluetooth image is experimental. Use the installers from that release: the
+Shinobi v1.5 installers do not know the Shura. See its [release notes](shura/RELEASE_NOTES_v1.0.md).
 
 ### TEX Shura: trapexit's port
 
